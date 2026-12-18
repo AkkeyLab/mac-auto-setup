@@ -81,6 +81,9 @@ fi
 #
 echo " ---------- dotfiles ---------"
 sh -c "$(curl -fsSL https://raw.githubusercontent.com/skwp/dotfiles/master/install.sh)"
+# YADR sets push.default to upstream, which sends `git push origin <branch>` to the
+# tracked branch (e.g. develop) instead of the same-named one. Restore Git's default.
+git config --file ~/.gitconfig.user push.default simple
 cp $(
   cd $(dirname ${BASH_SOURCE:-$0})
   pwd
