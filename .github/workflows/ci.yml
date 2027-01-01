@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  schedule:
+    - cron: "0 0 * * 1" # weekly: macOS, Homebrew and the App Store change without us
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: command -v shellcheck || brew install shellcheck
+      - run: tests/static.sh
+      - run: tests/sandbox.sh
+      - run: tests/packages.sh
+
+  setup:
+    strategy:
+      fail-fast: false
+      matrix:
+        # GitHub publishes macOS 27 under the xcode-27 label.
+        runner: [macos-15, macos-26, xcode-27]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      GITHUB_TOKEN: ${{ github.token }} # avoids API rate limits in mise
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sw_vers
+      - name: Set up
+        run: ./setup.sh --non-interactive
+      - name: Set up again (must be repeatable)
+        run: ./setup.sh --non-interactive
+      - run: tests/verify.sh

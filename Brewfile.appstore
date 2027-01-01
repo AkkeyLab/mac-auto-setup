@@ -1,0 +1,9 @@
+# App Store apps installed by appstore.sh. Sign in to the App Store first.
+brew "mas"
+mas "Keynote", id: 361285480
+mas "Pages", id: 361309726
+mas "Numbers", id: 361304891
+mas "The Unarchiver", id: 425424353
+mas "CotEditor", id: 1024640650
+mas "SystemPal (Sharp Lynx)", id: 453164367
+mas "MindNode - Classic", id: 1289197285

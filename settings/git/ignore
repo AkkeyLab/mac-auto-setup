@@ -1,0 +1,11 @@
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+.tags
+[._]*.s[a-w][a-z]
+*.un~
+*~
+Session.vim
+.netrwhist
+**/.claude/settings.local.json

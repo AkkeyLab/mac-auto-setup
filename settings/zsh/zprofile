@@ -1,0 +1,14 @@
+# Sourced from ~/.zprofile (login shells).
+export LANG=en_US.UTF-8
+export EDITOR=vim
+export VISUAL=vim
+export HOMEBREW_CASK_OPTS="--appdir=/Applications"
+export HOMEBREW_NO_INSECURE_REDIRECT=1
+
+for _brew in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+  if [[ -x $_brew ]]; then
+    eval "$($_brew shellenv zsh)"
+    break
+  fi
+done
+unset _brew

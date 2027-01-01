@@ -1,0 +1,65 @@
+# Sourced from ~/.zshrc (interactive shells). Uses only what ships with zsh;
+# everything from Homebrew is optional and skipped when missing.
+typeset -U path fpath
+
+# --- History -----------------------------------------------------------------
+HISTFILE=$HOME/.zhistory # same file prezto used, so existing history is kept
+HISTSIZE=50000
+SAVEHIST=50000
+setopt extended_history share_history hist_ignore_dups hist_ignore_space hist_verify
+
+# --- Options -----------------------------------------------------------------
+setopt auto_cd auto_pushd pushd_ignore_dups print_eight_bit interactive_comments
+unsetopt beep
+
+# --- Completion --------------------------------------------------------------
+autoload -Uz compinit
+compinit -i # ignore insecure directories instead of stopping to ask
+zstyle ':completion:*' menu select
+zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'
+zstyle ':completion:*' list-colors 'di=34' 'ln=35' 'ex=31'
+
+# --- Keys: vi mode with the usual emacs shortcuts ----------------------------
+bindkey -v
+bindkey '^a' beginning-of-line
+bindkey '^e' end-of-line
+bindkey '^r' history-incremental-search-backward
+bindkey '^?' backward-delete-char
+autoload -Uz up-line-or-beginning-search down-line-or-beginning-search
+zle -N up-line-or-beginning-search
+zle -N down-line-or-beginning-search
+for _key in '^[[A' '^[OA'; do bindkey $_key up-line-or-beginning-search; done
+for _key in '^[[B' '^[OB'; do bindkey $_key down-line-or-beginning-search; done
+unset _key
+
+# --- Aliases -----------------------------------------------------------------
+alias ls='ls -Gh'
+alias ll='ls -alGh'
+alias df='df -h'
+alias gs='git status'
+alias gd='git diff'
+alias gl='git l'
+alias gb='git b'
+alias -g ...='../..'
+alias -g ....='../../..'
+autoload -Uz zmv
+
+# --- Optional tools ----------------------------------------------------------
+if (( $+commands[mise] )); then
+  eval "$(mise activate zsh)"
+fi
+
+_share=${HOMEBREW_PREFIX:-/opt/homebrew}/share
+PROMPT='%F{4}%~%f %# ' # used only when powerlevel10k is missing
+if [[ -r $_share/powerlevel10k/powerlevel10k.zsh-theme ]]; then
+  source $_share/powerlevel10k/powerlevel10k.zsh-theme
+  source "${${(%):-%x}:A:h}/p10k.zsh"
+fi
+for _file in \
+  $_share/google-cloud-sdk/path.zsh.inc \
+  $_share/google-cloud-sdk/completion.zsh.inc \
+  $_share/zsh-autosuggestions/zsh-autosuggestions.zsh \
+  $_share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh; do # must be last
+  [[ -r $_file ]] && source $_file
+done
+unset _share _file

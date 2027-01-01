@@ -1,0 +1,27 @@
+# Shared defaults, included from ~/.gitconfig. Personal values (user.*) stay there.
+[core]
+	editor = vim
+	autocrlf = false
+[push]
+	default = simple
+[diff]
+	algorithm = histogram
+	mnemonicPrefix = true
+[rerere]
+	enabled = true
+[advice]
+	statusHints = false
+[alias]
+	s = status
+	st = status
+	b = branch -v
+	co = checkout
+	nb = checkout -b
+	ci = commit
+	amend = commit --amend
+	d = diff
+	dc = diff --cached
+	l = log --graph --date=short --pretty=format:'%C(blue)%ad%Creset %C(yellow)%h%C(green)%d%Creset %C(blue)%s %C(magenta)[%an]%Creset'
+	unstage = reset HEAD
+	uncommit = reset --soft HEAD^
+	recent-branches = for-each-ref --count=15 --sort=-committerdate refs/heads/ --format='%(refname:short)'
