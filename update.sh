@@ -1,43 +1,25 @@
 #!/bin/bash
-script_dir_path=$(
-    cd "$(dirname "$0")"
-    pwd
-)
-cat <<EOS
+# Updates this repository, Homebrew packages, App Store apps and runtimes.
+set -euo pipefail
+# shellcheck source=lib/common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
- AkkeyLab
+section "mac-auto-setup"
+if [ "$(git -C "$REPO_DIR" branch --show-current)" = master ]; then
+  git -C "$REPO_DIR" pull --ff-only origin master
+else
+  info "not on master, skipping git pull"
+fi
 
- The elapsed time does not matter.
- Because speed is important.
-
-EOS
-
-#
-# mac-auto-setup repository update
-#
-cd $script_dir_path
-git checkout master
-git pull origin master
-
-#
-# skwp/dotfiles repository update
-#
-cd ~/.yadr
-git pull --rebase
-rake update
-cd $script_dir_path
-
-#
-# Homebrew update and upgrade
-#
+section "Homebrew"
+load_brew
+brew update
 brew upgrade
 
-#
-# App Store app upgrade
-#
-mas upgrade
+if command_exists mas; then
+  section "App Store"
+  mas upgrade
+fi
 
-#
-# Ruby plugin update for asdf
-#
-asdf plugin-update ruby
+section "Runtimes"
+(cd "$HOME" && mise upgrade --yes)

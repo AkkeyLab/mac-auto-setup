@@ -1,25 +1,9 @@
 #!/bin/bash
-cat <<EOS
+# Installs the App Store apps listed in Brewfile.appstore.
+set -euo pipefail
+# shellcheck source=lib/common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
- AkkeyLab
-
- The elapsed time does not matter.
- Because speed is important.
-
-EOS
-
-#
-# Mac App Store apps install
-#
-echo " ---- Mac App Store apps -----"
-if ! command_exists mas; then
-  brew install mas
-fi
-mas install 409183694  # Keynote
-mas install 425424353  # The Unarchiver
-mas install 409201541  # Pages
-mas install 1024640650 # CotEditor
-mas install 453164367  # SystemPal
-mas install 409203825  # Numbers
-mas install 1289197285 # MindNode
-echo " ------------ END ------------"
+section "App Store apps"
+load_brew
+install_bundle Brewfile.appstore

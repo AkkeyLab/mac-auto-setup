@@ -1,292 +1,190 @@
-#!/bin/bash -e
-cat <<EOS
+#!/bin/bash
+# Sets up the command line environment. Safe to run again at any time.
+set -euo pipefail
 
- AkkeyLab
+usage() {
+  cat <<'EOS'
+Usage: setup.sh [--non-interactive] [--accept-unported]
 
- The elapsed time does not matter.
- Because speed is important.
-
+  --non-interactive  Never ask; skip every optional step (used by CI and the VM test)
+  --accept-unported  Move away from YADR even if some customizations stay behind
 EOS
-
-function command_exists {
-  command -v "$1" >/dev/null
 }
 
-source ~/.zprofile
+ACCEPT_UNPORTED=
+while [ $# -gt 0 ]; do
+  case $1 in
+  --non-interactive) NON_INTERACTIVE=1 ;;
+  --accept-unported) ACCEPT_UNPORTED=1 ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+  esac
+  shift
+done
 
-#
-# Copy git ssh config file
-#
-echo " ------- Git SSH config ------"
-mkdir ~/.ssh && cp $(
-  cd $(dirname ${BASH_SOURCE:-$0})
-  pwd
-)/settings/git/config ~/.ssh/config
-read -p 'Do you want to configure Git ssh ? [y/n]' input
-case $input in
-'' | [Nn]*)
-  echo "Skip"
-  ;;
-[Yy]*)
-  ssh-keygen -t rsa
-  chmod 600 ~/.ssh/id_rsa
-  eval $(ssh-agent)
-  ssh-add ~/.ssh/id_rsa
-  ssh-add -l
-  echo 'Let’s register your public key on GitHub\ncheck command: `ssh -T git@github.com`'
-  ;;
-esac
-echo " ------------ END ------------"
+# shellcheck source=lib/common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+# shellcheck source=inventory.sh
+source "$REPO_DIR/inventory.sh"
 
-#
-# Memorize user pass
-#
-read -sp "Your Password: " pass
+install_packages() {
+  section "Command line tools"
+  load_brew
+  install_bundle Brewfile
+  # zsh refuses completions from group-writable directories.
+  chmod go-w "$(brew --prefix)/share"
+}
 
-#
-# Mac App Store apps install
-#
-echo " ---- Mac App Store apps -----"
-if ! command_exists mas; then
-  brew install mas
-fi
-mas install 497799835 # Xcode
-echo " ------------ END ------------"
+# Runs before anything is changed.
+check_migration() {
+  local items
+  items=$(unported)
+  [ -n "$items" ] || return 0
+  section "These customizations will not be carried over"
+  sed 's/^/    /' <<<"$items"
+  info "Nothing is deleted: the files stay in ~/.yadr. Run inventory.sh for the full picture."
+  [ -n "$ACCEPT_UNPORTED" ] || ask "Continue without them?" ||
+    die "Stopped before changing anything. Use --accept-unported to continue anyway."
+}
 
-#
-# Install zsh
-#
-if [ ! -e "$(brew --prefix)/bin/zsh" ]; then
-  echo " ------------ zsh ------------"
-  brew install zsh zsh-autosuggestions zsh-completions zsh-syntax-highlighting colordiff
-  which -a zsh
-  echo $pass | sudo -S -- sh -c 'echo "$(brew --prefix)/bin/zsh" >> /etc/shells'
-  # This is a workaround for problems that Xcode and others may refer to
-  echo $pass | sudo sh -c "mkdir -p /usr/local/bin && ln -s $(brew --prefix)/bin/zsh /usr/local/bin/zsh"
-  chsh -s "$(brew --prefix)/bin/zsh"
-  echo " ------------ END ------------"
-fi
+# append FILE TEXT: add carried over lines, readable by the owner only.
+append() {
+  [ -n "$2" ] || return 0
+  printf '# Carried over from YADR by mac-auto-setup\n%s\n' "$2" >>"$1"
+  chmod 600 "$1"
+  info "carried over $(wc -l <<<"$2" | tr -d ' ') lines to $1"
+}
 
-#
-# Install vim
-#
-if [ ! -e "$(brew --prefix)/bin/vim" ]; then
-  echo " ------------ Vim ------------"
-  brew install vim
-  echo " ------------ END ------------"
-fi
+# Earlier versions installed skwp/dotfiles (YADR), which symlinks itself over
+# most dotfiles. Move those links away and carry the customizations over.
+# ~/.yadr itself is left untouched.
+retire_yadr() {
+  local path entry value zshrc='' zprofile='' zshenv='' git_entries
+  yadr_in_use || return 0
+  section "Retiring YADR"
 
-#
-# Install dotfiles system
-#
-echo " ---------- dotfiles ---------"
-sh -c "$(curl -fsSL https://raw.githubusercontent.com/skwp/dotfiles/master/install.sh)"
-cp $(
-  cd $(dirname ${BASH_SOURCE:-$0})
-  pwd
-)/settings/zsh/private.zsh ~/.yadr/zsh/private.zsh
-echo "typeset -U path PATH
-path=(
-  $(brew --prefix)/bin(N-/)
-  $(brew --prefix)/sbin(N-/)
-  /usr/bin
-  /usr/sbin
-  /bin
-  /sbin
-  /Library/Apple/usr/bin
-)
-" >>~/.yadr/zsh/private.zsh
-echo 'eval "$('"$(brew --prefix)"'/bin/brew shellenv)"' >>~/.yadr/zsh/private.zsh
-echo "source $(brew --prefix)/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh" >>~/.yadr/zsh/private.zsh
-echo "export ZSH_HIGHLIGHT_HIGHLIGHTERS_DIR=$(brew --prefix)/share/zsh-syntax-highlighting/highlighters" >>~/.yadr/zsh/private.zsh
-echo "source $(brew --prefix)/share/zsh-autosuggestions/zsh-autosuggestions.zsh" >>~/.yadr/zsh/private.zsh
-source ~/.zshrc # You will be asked to enter your choices here
-compaudit | xargs sudo chmod g-w # Skip that input task from now on
-echo " ------------ END ------------"
+  # Collect everything first: it is found by following the links.
+  if links_to_yadr "$HOME/.zshrc"; then zshrc=$(custom_zsh | without_secrets); fi
+  if links_to_yadr "$HOME/.zprofile"; then zprofile=$(zprofile_additions | without_secrets); fi
+  if links_to_yadr "$HOME/.zshenv"; then zshenv=$(zshenv_additions | without_secrets); fi
+  git_entries=$(mktemp)
+  git_additions >"$git_entries"
 
-#
-# Powerline
-#
-echo " --------- Powerline ---------"
-curl -L -o ~/Downloads/font.ttf https://github.com/romkatv/powerlevel10k-media/raw/master/MesloLGS%20NF%20Regular.ttf
-open ~/Downloads/font.ttf
-brew install powerlevel10k
-echo "source $(brew --prefix)/share/powerlevel10k/powerlevel10k.zsh-theme" >>~/.yadr/zsh/private.zsh
-cp $(
-  cd $(dirname ${BASH_SOURCE:-$0})
-  pwd
-)/settings/zsh/p10k.zsh ~/.yadr/zsh/p10k.zsh
-source ~/.zshrc
-echo " ------------ END ------------"
+  for path in "$HOME"/.[!.]*; do
+    if links_to_yadr "$path"; then backup "$path"; fi
+  done
 
-#
-# Install asdf
-#
-if ! command_exists asdf; then
-  echo " ----------- asdf ------------"
-  brew install asdf
-  echo -e "\n. $(brew --prefix asdf)/libexec/asdf.sh" >>~/.yadr/zsh/private.zsh
-  source ~/.zshrc
-  echo " ------------ END ------------"
-fi
+  append "$HOME/.zshrc" "$zshrc"
+  append "$HOME/.zprofile" "$zprofile"
+  append "$HOME/.zshenv" "$zshenv"
+  while IFS= read -r -d '' entry; do
+    git_entry_portable "$entry" || continue
+    value=true # a key without a value
+    case $entry in *$'\n'*) value=${entry#*$'\n'} ;; esac
+    git config --file "$HOME/.gitconfig" --add "${entry%%$'\n'*}" "$value"
+  done <"$git_entries"
+  rm -f "$git_entries"
+  if [ -f "$HOME/.gitconfig.user" ]; then
+    git config --file "$HOME/.gitconfig" --add include.path "~/.gitconfig.user"
+  fi
+}
 
-#
-# Install ruby
-#
-if [ ! -e "$HOME/.asdf/shims/ruby" ]; then
-  echo " ----------- Ruby ------------"
-  # No longer bundle 3rd party sources
-  # https://www.ruby-lang.org/en/news/2022/12/25/ruby-3-2-0-released
-  brew install libyaml ruby-build
-  echo -e "export RUBY_CONFIGURE_OPTS=\"--with-openssl-dir=$(brew --prefix openssl)\"" >>~/.yadr/zsh/private.zsh
-  source ~/.zshrc
+# mise reads ~/.tool-versions, but our shared config would win over it for the
+# tools listed there. Keep the versions chosen on this Mac.
+keep_runtime_versions() {
+  local config="$HOME/.config/mise/config.toml" lines
+  [ ! -e "$config" ] || return 0
+  lines=$(asdf_tools | awk '
+    $1 == "ruby" || $1 == "golang" {
+      list = ""
+      for (i = 2; i <= NF && $i !~ /^#/; i++) list = list (i > 2 ? ", " : "") "\"" $i "\""
+      print ($1 == "golang" ? "go" : $1) " = [" list "]"
+    }')
+  [ -n "$lines" ] || return 0
+  mkdir -p "$(dirname "$config")"
+  printf '# Carried over from ~/.tool-versions by mac-auto-setup\n[tools]\n%s\n' "$lines" >"$config"
+  info "kept the Ruby / Go versions from ~/.tool-versions in $config"
+}
 
-  asdf plugin add ruby https://github.com/asdf-vm/asdf-ruby.git
-  asdf plugin update ruby
-  ruby_latest=$(asdf list all ruby | grep -v '[a-z]' | sed -e '${/^$/d;}' | tail -n 1)
-  asdf install ruby $ruby_latest
-  asdf set -u ruby $ruby_latest
-  asdf reshim ruby
-  ruby -v
-  where ruby
-  asdf which ruby
+install_dotfiles() {
+  section "Dotfiles"
+  install_stub "$HOME/.zprofile" "source ${REPO_DIR// /\\ }/settings/zsh/zprofile # $MARKER"
+  install_stub "$HOME/.zshrc" "source ${REPO_DIR// /\\ }/settings/zsh/zshrc # $MARKER"
+  install_stub "$HOME/.gitconfig" "[include] path = \"$REPO_DIR/settings/git/gitconfig\" # $MARKER"
+  install_stub "$HOME/.vimrc" "execute 'source' fnameescape('$REPO_DIR/settings/vim/vimrc') | let g:managed_by = '$MARKER'"
+  link "$REPO_DIR/settings/git/ignore" "$HOME/.config/git/ignore"
+  link "$REPO_DIR/settings/mise/config.toml" "$HOME/.config/mise/conf.d/mac-auto-setup.toml"
+}
 
-  # https://github.com/asdf-vm/asdf-ruby#migrating-from-another-ruby-version-manager
-  echo "legacy_version_file = yes" >~/.asdfrc
-  echo " ------------ END ------------"
-fi
+install_runtimes() {
+  section "Ruby and Go (mise)"
+  # Run from $HOME so that a project's own mise config is never picked up.
+  (cd "$HOME" && mise install --yes)
+}
 
-#
-# Install Golang
-#
-if [ ! -e "$HOME/.asdf/shims/go" ]; then
-  echo " ---------- Golang -----------"
-  asdf plugin add golang https://github.com/kennyp/asdf-golang
-  golang_latest=$(asdf list all golang | grep -v '[a-z]' | tail -1 | sed 's/ //g')
-  asdf install golang $golang_latest
-  asdf global golang $golang_latest
-  asdf reshim golang
-  go version
-  where go
-  asdf which go
+setup_ssh() {
+  section "SSH"
+  mkdir -p "$HOME/.ssh"
+  chmod 700 "$HOME/.ssh"
+  if ! grep -qsE '^[[:space:]]*Host[[:space:]].*github\.com' "$HOME/.ssh/config"; then
+    cat "$REPO_DIR/settings/ssh/config" >>"$HOME/.ssh/config"
+    chmod 600 "$HOME/.ssh/config"
+    info "added github.com to ~/.ssh/config"
+  fi
+  if [ ! -e "$HOME/.ssh/id_ed25519" ] && [ ! -e "$HOME/.ssh/id_rsa" ] &&
+    ask "Create an SSH key for GitHub?"; then
+    ssh-keygen -t ed25519 -f "$HOME/.ssh/id_ed25519"
+    /usr/bin/ssh-add --apple-use-keychain "$HOME/.ssh/id_ed25519"
+    info "Register ~/.ssh/id_ed25519.pub on GitHub, then check with: ssh -T git@github.com"
+  fi
+}
 
-  go install golang.org/x/tools/gopls@latest
-  go install github.com/go-delve/delve/cmd/dlv@latest
-  go install github.com/cweill/gotests/...@latest
-  asdf reshim golang
+setup_git_identity() {
+  local key value
+  section "Git identity"
+  for key in user.name user.email; do
+    if git config --global "$key" >/dev/null; then
+      info "$key is already set"
+    elif ask "Set git $key?"; then
+      read -r -p "$key: " value
+      git config --global "$key" "$value"
+    fi
+  done
+}
 
-  # GOPATH -> https://github.com/kennyp/asdf-golang/blob/master/bin/exec-env
-  # echo -e 'export GOPATH=$(asdf where golang)/go' >>~/.yadr/zsh/private.zsh
-  # echo -e 'export PATH="$PATH:$GOPATH"' >>~/.yadr/zsh/private.zsh
-  echo " ------------ END ------------"
-fi
+setup_optional() {
+  section "Optional steps"
+  if ! gh auth status >/dev/null 2>&1 && ask "Sign in to GitHub with gh?"; then
+    gh auth login
+  fi
+  if ! command_exists gcloud && ask "Install Google Cloud CLI?"; then
+    brew install --cask gcloud-cli
+  fi
+  if ! compgen -G "/Applications/Xcode*.app" >/dev/null && ask "Install the latest Xcode?"; then
+    xcodes install --latest --select
+  fi
+  if ask "Install App Store apps?"; then "$REPO_DIR/appstore.sh"; fi
+  if ask "Install GUI apps?"; then "$REPO_DIR/app.sh"; fi
+  if [ ! -d "$HOME/Development" ] && ask "Create ~/Development?"; then
+    mkdir "$HOME/Development"
+  fi
+}
 
-#
-# gitmoji-cli
-#
-if ! command_exists gitmoji; then
-  echo " --------- gitmoji-cli ----------"
-  brew install gitmoji
-  echo " ------------ END ------------"
-fi
+check_migration
+install_packages
+retire_yadr
+install_dotfiles
+keep_runtime_versions
+install_runtimes
+setup_ssh
+setup_git_identity
+setup_optional
 
-#
-# bat command
-#
-if ! command_exists bat; then
-  echo " --------- bat command ----------"
-  brew install bat
-  echo " ------------ END ------------"
-fi
-
-read -p 'Do you want to enter your Git user name ? [y/n]' input
-case $input in
-'' | [Nn]*)
-  echo "Skip"
-  ;;
-[Yy]*)
-  read -p 'Git user name:' name
-  git config --global user.name $name
-  git config user.name
-  echo " ------------ END ------------"
-  ;;
-esac
-
-read -p 'Do you want to enter your Git user e-mail ? [y/n]' input
-case $input in
-'' | [Nn]*)
-  echo "Skip"
-  ;;
-[Yy]*)
-  read -p 'Git user e-mail:' mail
-  git config --global user.email $mail
-  git config user.email
-  echo " ------------ END ------------"
-  ;;
-esac
-
-read -p 'Do you want to enter your GitHub Access Token ? [y/n]' input
-case $input in
-'' | [Nn]*)
-  echo "Skip"
-  ;;
-[Yy]*)
-  read -p 'GitHub Access Token:' token
-  echo "export GITHUB_ACCESS_TOKEN=${token}" >>~/.yadr/zsh/private.zsh
-  echo "export HOMEBREW_GITHUB_API_TOKEN=${token}" >>~/.yadr/zsh/private.zsh
-  echo "Writing to ~/.yadr/zsh/private.zsh is complete."
-  source ~/.zshrc
-  echo " ------------ END ------------"
-  ;;
-esac
-
-read -p 'Do you want to install Google Cloud CLI ? [y/n]' input
-case $input in
-'' | [Nn]*)
-  echo "Skip"
-  ;;
-[Yy]*)
-  brew install --cask google-cloud-sdk
-  echo "source $(brew --prefix)/Caskroom/google-cloud-sdk/latest/google-cloud-sdk/completion.zsh.inc" >>~/.yadr/zsh/private.zsh
-  echo "source $(brew --prefix)/Caskroom/google-cloud-sdk/latest/google-cloud-sdk/path.zsh.inc" >>~/.yadr/zsh/private.zsh
-  source ~/.zshrc
-  gcloud auth login
-  ;;
-esac
-
-read -p 'Do you want to install App Store Apps ? [y/n]' input
-case $input in
-'' | [Nn]*)
-  echo "Skip"
-  ;;
-[Yy]*)
-  $(
-    cd $(dirname ${BASH_SOURCE:-$0})
-    pwd
-  )/appstore.sh
-  ;;
-esac
-
-read -p 'Do you want to install Third Party Apps ? [y/n]' input
-case $input in
-'' | [Nn]*)
-  echo "Skip"
-  ;;
-[Yy]*)
-  $(
-    cd $(dirname ${BASH_SOURCE:-$0})
-    pwd
-  )/app.sh
-  ;;
-esac
-
-read -p 'Would you like to create the recommended development directory ? [y/n]' input
-case $input in
-'' | [Nn]*)
-  echo "Skip"
-  ;;
-[Yy]*)
-  mkdir ~/Development
-  echo " ------------ END ------------"
-  ;;
-esac
+section "Done"
+info "Open a new terminal window to load the new settings."
