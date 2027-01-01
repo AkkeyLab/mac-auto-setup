@@ -1,0 +1,23 @@
+" Plugin-free config for the Vim that ships with macOS.
+set nocompatible
+filetype plugin indent on
+syntax on
+
+set encoding=utf-8
+set number ruler showcmd laststatus=2
+set hidden autoread
+set backspace=indent,eol,start
+set clipboard=unnamed
+set visualbell t_vb=
+
+set expandtab shiftwidth=2 softtabstop=2 tabstop=2 autoindent
+set incsearch hlsearch ignorecase smartcase
+set wildmenu wildmode=list:longest
+set scrolloff=8 sidescrolloff=15 nowrap
+set list listchars=tab:▸\ ,trail:·
+
+" Swap files can hold secrets, so never leave them next to the edited file.
+set noswapfile nobackup nowritebackup
+
+let mapleader = ","
+nnoremap <silent> <leader><space> :nohlsearch<CR>

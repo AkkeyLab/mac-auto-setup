@@ -1,0 +1,11 @@
+# Linked to ~/.config/mise/conf.d/mac-auto-setup.toml.
+# `mise use -g` writes to ~/.config/mise/config.toml, which overrides this file.
+[tools]
+ruby = "4"
+go = "1"
+
+[settings]
+# Skip releases younger than this: most malicious releases are pulled within days.
+minimum_release_age = "7d"
+# Same as asdf's `legacy_version_file = yes` (.ruby-version, Gemfile).
+idiomatic_version_file_enable_tools = ["ruby"]
