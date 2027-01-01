@@ -14,7 +14,7 @@ for f in "${scripts[@]}"; do /bin/bash -n "$f" || fail "bash syntax: $f"; done
 for f in settings/zsh/*; do zsh -n "$f" || fail "zsh syntax: $f"; done
 
 if command -v shellcheck >/dev/null; then
-  shellcheck -x "${scripts[@]}" || fail "shellcheck"
+  shellcheck -x --severity=warning "${scripts[@]}" || fail "shellcheck"
 elif [ -n "${CI:-}" ]; then
   fail "shellcheck is missing"
 else

@@ -17,9 +17,9 @@ check_brew() {
     for token in $(sed -nE "s/^$type \"([^\"]+)\".*/\1/p" "$file"); do
       if ! json=$(brew info --json=v2 "--${type/brew/formula}" "$token" 2>/dev/null); then
         fail "$file: $token does not exist"
-      elif [ "$(jq -r "$list[0].$name" <<<"$json")" != "$token" ]; then
-        fail "$file: $token was renamed to $(jq -r "$list[0].$name" <<<"$json")"
-      elif [ "$(jq -r "$list[0] | .deprecated or .disabled" <<<"$json")" = true ]; then
+      elif [ "$(jq -r "${list}[0].$name" <<<"$json")" != "$token" ]; then
+        fail "$file: $token was renamed to $(jq -r "${list}[0].$name" <<<"$json")"
+      elif [ "$(jq -r "${list}[0] | .deprecated or .disabled" <<<"$json")" = true ]; then
         fail "$file: $token is deprecated or disabled"
       else
         echo "ok   $token"

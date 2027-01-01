@@ -91,6 +91,7 @@ retire_yadr() {
   done <"$git_entries"
   rm -f "$git_entries"
   if [ -f "$HOME/.gitconfig.user" ]; then
+    # shellcheck disable=SC2088 # Git expands the tilde itself
     git config --file "$HOME/.gitconfig" --add include.path "~/.gitconfig.user"
   fi
 }

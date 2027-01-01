@@ -7,6 +7,9 @@
 #   bash inventory.sh > ~/Desktop/inventory.txt
 #
 # setup.sh sources this file, so the report and the migration always agree.
+#
+# "~/..." in quotes is text for the reader here, never a path to open.
+# shellcheck disable=SC2088
 
 YADR="$HOME/.yadr"
 
@@ -257,7 +260,7 @@ used_aliases() {
 OLD_PACKAGES="asdf bat colordiff ctags fasd ghi git gitmoji hub libyaml macvim rbenv reattach-to-user-namespace ruby-build the_silver_searcher tmux universal-ctags vim zsh zsh-completions"
 
 package_report() {
-  local dir brewfile package count
+  local dir brewfile package
   dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
   brewfile=$(cat "$dir"/Brewfile* 2>/dev/null)
   while read -r package; do
